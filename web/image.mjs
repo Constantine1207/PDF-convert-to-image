@@ -72,7 +72,9 @@ async function pngDensity(blob, dpi) {
 
 async function jpegDensity(blob, dpi) {
   const head = new Uint8Array(await blob.slice(0, 18).arrayBuffer());
-  const density = new Uint8Array([1, dpi >> 8, dpi & 255, dpi >> 8, dpi & 255]);
+  // JFIF stores integer density. Below 1 DPI use square pixels with unspecified units.
+  const density = dpi < 1 ? new Uint8Array([0, 0, 1, 0, 1]) :
+    new Uint8Array([1, dpi >> 8, dpi & 255, dpi >> 8, dpi & 255]);
   if (head[2] === 255 && head[3] === 224 && String.fromCharCode(...head.slice(6, 11)) === 'JFIF\0') {
     return new Blob([blob.slice(0, 13), density, blob.slice(18)], { type: 'image/jpeg' });
   }
@@ -84,6 +86,6 @@ export async function encode(canvas, format, dpi, quality) {
   if (format === 'bmp') return bmp(canvas, dpi);
   const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
   const blob = await new Promise(resolve => canvas.toBlob(resolve, mime, quality));
-  if (!blob || blob.type !== mime) throw Error('浏览器无法编码此图片，请降低 DPI 重试。');
+  if (!blob || blob.type !== mime) throw new RangeError('浏览器无法编码此图片，请降低 DPI 重试。');
   return format === 'jpg' ? jpegDensity(blob, dpi) : pngDensity(blob, dpi);
 }
